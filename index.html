@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Финансы</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#1a1a2e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Финансы">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0f0f1a; color: #e0e0e0;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    .app { max-width: 500px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 1.4rem; margin-bottom: 16px; color: #fff; }
+    h2 { font-size: 1.1rem; margin: 16px 0 8px; color: #aaa; }
+    .card { background: #1e1e30; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    input, select, button {
+      font: inherit; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid #333; background: #2a2a40; color: #e0e0e0;
+      width: 100%;
+    }
+    button { cursor: pointer; background: #4a6cf7; border: none; color: #fff; font-weight: 600; }
+    button.danger { background: #d9534f; }
+    button.secondary { background: #3a3a50; }
+    .day-total { font-size: 1.5rem; font-weight: 700; margin: 8px 0; }
+    .income { color: #4caf50; } .expense { color: #f44336; }
+    .item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #2a2a40; }
+    .item small { color: #888; display: block; }
+    .fab {
+      position: fixed; bottom: 24px; right: 24px; width: 56px; height: 56px;
+      border-radius: 50%; font-size: 1.5rem; line-height: 1;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5); z-index: 10;
+    }
+    .nav { display: flex; gap: 8px; margin-bottom: 16px; }
+    .nav button { flex: 1; background: #2a2a40; }
+    .nav button.active { background: #4a6cf7; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="nav">
+      <button class="active" data-view="daily">День</button>
+      <button data-view="accounts">Счета</button>
+      <button data-view="reports">Отчёты</button>
+      <button data-view="backup">Бэкап</button>
+    </div>
+
+    <!-- ДНЕВНОЙ ВИД -->
+    <div id="view-daily">
+      <h1>Итоги за день</h1>
+      <div class="card">
+        <div class="row" style="justify-content: space-between;">
+          <span>Доход:</span><span id="dayIncome" class="income">0 ₽</span>
+        </div>
+        <div class="row" style="justify-content: space-between; margin-top: 4px;">
+          <span>Расход (факт):</span><span id="dayExpense" class="expense">0 ₽</span>
+        </div>
+        <div class="row" style="justify-content: space-between; margin-top: 4px;">
+          <span>Будущий расход:</span><span id="dayFuture" style="color:#ff9800;">0 ₽</span>
+        </div>
+        <hr style="border-color:#333; margin: 8px 0;">
+        <div class="day-total" id="dayBalance">0 ₽</div>
+        <small style="color:#888;">Баланс дня (доход − расход − будущее)</small>
+      </div>
+
+      <h2>Операции за сегодня</h2>
+      <div id="todayList"></div>
+
+      <h2 style="margin-top: 24px;">Все операции</h2>
+      <div id="allOps"></div>
+    </div>
+
+    <!-- СЧЕТА -->
+    <div id="view-accounts" class="hidden">
+      <h1>Счета</h1>
+      <div class="card" id="accountsList"></div>
+      <div class="card">
+        <input id="accName" placeholder="Название счёта (нал, карта, вклад)">
+        <input id="accBalance" type="number" placeholder="Начальный баланс" style="margin-top:8px;">
+        <button onclick="addAccount()" style="margin-top:8px;">Добавить счёт</button>
+      </div>
+    </div>
+
+    <!-- ОТЧЁТЫ -->
+    <div id="view-reports" class="hidden">
+      <h1>Отчёты</h1>
+      <div class="card">
+        <label>С:</label><input type="date" id="repFrom">
+        <label style="margin-top:8px; display:block;">По:</label><input type="date" id="repTo">
+        <button onclick="runReport()" style="margin-top:8px;">Показать</button>
+      </div>
+      <div class="card" id="reportResult"></div>
+    </div>
+
+    <!-- БЭКАП -->
+    <div id="view-backup" class="hidden">
+      <h1>Резервная копия</h1>
+      <div class="card">
+        <p style="margin-bottom:12px; color:#aaa;">Скачайте JSON-файл со всеми данными. На iOS данные PWA изолированы, поэтому бэкап — единственный способ переноса.</p>
+        <button onclick="exportData()">Скачать бэкап</button>
+      </div>
+      <div class="card">
+        <p style="margin-bottom:12px; color:#aaa;">Восстановить из файла (заменит текущие данные):</p>
+        <input type="file" id="importFile" accept=".json">
+        <button onclick="importData()" style="margin-top:8px;" class="danger">Восстановить</button>
+      </div>
+    </div>
+  </div>
+
+  <button class="fab" onclick="addOperation()">+</button>
+
+  <script>
+    // ---------- ДАННЫЕ ----------
+    let state = {
+      accounts: [],      // {id, name, balance}
+      operations: []     // {id, type: 'income'|'expense', amount, date, desc, accountId, future: bool}
+    };
+
+    function load() {
+      const raw = localStorage.getItem('finance_state');
+      if (raw) state = JSON.parse(raw);
+    }
+    function save() {
+      localStorage.setItem('finance_state', JSON.stringify(state));
+    }
+
+    // ---------- НАВИГАЦИЯ ----------
+    document.querySelectorAll('.nav button').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('[id^="view-"]').forEach(v => v.classList.add('hidden'));
+        document.getElementById('view-' + btn.dataset.view).classList.remove('hidden');
+        if (btn.dataset.view === 'daily') renderDaily();
+        if (btn.dataset.view === 'accounts') renderAccounts();
+      };
+    });
+
+    // ---------- ДНЕВНОЙ ВИД ----------
+    function renderDaily() {
+      const today = new Date().toISOString().slice(0,10);
+      let dayIncome = 0, dayExpense = 0, dayFuture = 0;
+      state.operations.forEach(op => {
+        if (op.date !== today) return;
+        if (op.type === 'income') dayIncome += op.amount;
+        else if (op.future) dayFuture += op.amount;
+        else dayExpense += op.amount;
+      });
+
+      document.getElementById('dayIncome').textContent = dayIncome + ' ₽';
+      document.getElementById('dayExpense').textContent = dayExpense + ' ₽';
+      document.getElementById('dayFuture').textContent = dayFuture + ' ₽';
+      const bal = dayIncome - dayExpense - dayFuture;
+      document.getElementById('dayBalance').textContent = bal + ' ₽';
+      document.getElementById('dayBalance').className = 'day-total ' + (bal >= 0 ? 'income' : 'expense');
+
+      // Список за сегодня
+      const todayOps = state.operations.filter(o => o.date === today);
+      document.getElementById('todayList').innerHTML = todayOps.map(o => opHTML(o)).join('') || '<p style="color:#666;">Нет операций</p>';
+
+      // Все операции (последние 50)
+      const sorted = [...state.operations].sort((a,b) => b.date.localeCompare(a.date)).slice(0,50);
+      document.getElementById('allOps').innerHTML = sorted.map(o => opHTML(o)).join('') || '<p style="color:#666;">Пусто</p>';
+    }
+
+    function opHTML(op) {
+      const sign = op.type === 'income' ? '+' : '−';
+      const cls = op.type === 'income' ? 'income' : 'expense';
+      const futureMark = op.future ? ' (будущий)' : '';
+      return `<div class="item">
+        <div><span>${op.desc || (op.type==='income'?'Доход':'Расход')}</span><small>${op.date}${futureMark}</small></div>
+        <div style="text-align:right;">
+          <span class="${cls}">${sign}${op.amount} ₽</span>
+          <button class="secondary" style="width:auto; padding:2px 8px; font-size:0.75rem; margin-left:8px;" onclick="delOp('${op.id}')">✕</button>
+        </div>
+      </div>`;
+    }
+
+    function delOp(id) {
+      if (!confirm('Удалить операцию?')) return;
+      state.operations = state.operations.filter(o => o.id !== id);
+      save(); renderDaily();
+    }
+
+    // ---------- ДОБАВЛЕНИЕ ОПЕРАЦИИ ----------
+    function addOperation() {
+      const type = prompt('Тип: income (доход) или expense (расход)', 'expense');
+      if (!type || !['income','expense'].includes(type)) return;
+      const amount = parseFloat(prompt('Сумма:'));
+      if (isNaN(amount) || amount <= 0) return alert('Некорректная сумма');
+      const desc = prompt('Описание (необязательно):') || '';
+      const date = prompt('Дата (ГГГГ-ММ-ДД), оставьте пустым для сегодня:', new Date().toISOString().slice(0,10));
+      if (!date) return;
+      const future = type === 'expense' ? confirm('Это будущий (запланированный) расход?') : false;
+
+      state.operations.push({
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+        type, amount, desc, date, future
+      });
+      save(); renderDaily();
+    }
+
+    // ---------- СЧЕТА ----------
+    function renderAccounts() {
+      const el = document.getElementById('accountsList');
+      if (!state.accounts.length) { el.innerHTML = '<p style="color:#666;">Нет счетов</p>'; return; }
+      el.innerHTML = state.accounts.map(a => `
+        <div class="item">
+          <div><span>${a.name}</span><small>Баланс: ${a.balance} ₽</small></div>
+          <button class="danger" style="width:auto; padding:4px 10px; font-size:0.8rem;" onclick="delAccount('${a.id}')">Удалить</button>
+        </div>
+      `).join('');
+    }
+
+    function addAccount() {
+      const name = document.getElementById('accName').value.trim();
+      const balance = parseFloat(document.getElementById('accBalance').value) || 0;
+      if (!name) return alert('Введите название');
+      state.accounts.push({ id: Date.now().toString(36), name, balance });
+      document.getElementById('accName').value = '';
+      document.getElementById('accBalance').value = '';
+      save(); renderAccounts();
+    }
+
+    function delAccount(id) {
+      if (!confirm('Удалить счёт?')) return;
+      state.accounts = state.accounts.filter(a => a.id !== id);
+      save(); renderAccounts();
+    }
+
+    // ---------- ОТЧЁТЫ ----------
+    function runReport() {
+      const from = document.getElementById('repFrom').value;
+      const to = document.getElementById('repTo').value;
+      if (!from || !to) return alert('Укажите период');
+
+      let inc = 0, exp = 0, fut = 0;
+      state.operations.forEach(op => {
+        if (op.date >= from && op.date <= to) {
+          if (op.type === 'income') inc += op.amount;
+          else if (op.future) fut += op.amount;
+          else exp += op.amount;
+        }
+      });
+
+      document.getElementById('reportResult').innerHTML = `
+        <p>Период: ${from} — ${to}</p>
+        <p style="margin-top:8px;">Доход: <span class="income">${inc} ₽</span></p>
+        <p>Расход (факт): <span class="expense">${exp} ₽</span></p>
+        <p>Будущие расходы: <span style="color:#ff9800;">${fut} ₽</span></p>
+        <hr style="border-color:#333; margin:8px 0;">
+        <p style="font-size:1.2rem; font-weight:700;">Итог: ${inc - exp - fut} ₽</p>
+      `;
+    }
+
+    // ---------- БЭКАП ----------
+    function exportData() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'finance-backup-' + new Date().toISOString().slice(0,10) + '.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importData() {
+      const file = document.getElementById('importFile').files[0];
+      if (!file) return alert('Выберите файл');
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (!data.accounts || !data.operations) throw new Error('Неверный формат');
+          if (!confirm('Заменить все текущие данные?')) return;
+          state = data;
+          save();
+          renderDaily();
+          alert('Данные восстановлены');
+        } catch (err) {
+          alert('Ошибка: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // ---------- СТАРТ ----------
+    load();
+    renderDaily();
+
+    // Регистрация Service Worker (относительный путь для GitHub Pages)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW error', err));
+      });
+    }
+  </script>
+</body>
+</html>
